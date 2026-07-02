@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "AI Grammar Checker",
+  "version": "1.0",
+  "description": "Grammarly-like AI grammar checker using Gemini.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "css": ["styles.css"],
+      "js": ["content.js"],
+      "all_frames": true
+    }
+  ],
+  "action": {
+    "default_title": "AI Grammar Checker",
+    "default_popup": "popup.html"
+  }
+}

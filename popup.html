@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="icon">✨</div>
+      <h2>Grammar Checker</h2>
+    </div>
+    
+    <div class="settings-group">
+      <label class="radio-label">
+        <input type="radio" name="apiMode" value="default" checked>
+        <span class="radio-text">Use Built-in Testing Key</span>
+      </label>
+      <p class="help-text">Uses the developer's default Gemini key.</p>
+    </div>
+
+    <div class="settings-group">
+      <label class="radio-label">
+        <input type="radio" name="apiMode" value="custom">
+        <span class="radio-text">Use My Own Gemini Key</span>
+      </label>
+      <p class="help-text">Recommended for higher limits and full privacy.</p>
+      
+      <div id="customKeyContainer" class="hidden">
+        <input type="password" id="customApiKey" placeholder="Paste your API key here...">
+        <a href="https://aistudio.google.com/api-keys" target="_blank" class="link">Get a free Gemini API key here</a>
+      </div>
+    </div>
+
+    <button id="saveBtn">Save Settings</button>
+    <div id="statusMessage" class="status hidden">Settings saved!</div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

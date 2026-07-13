@@ -21,6 +21,11 @@ async function callGeminiAPI(text) {
   const storage = await chrome.storage.local.get(['useCustomKey', 'customGeminiKey']);
   const activeKey = (storage.useCustomKey && storage.customGeminiKey) ? storage.customGeminiKey : GEMINI_API_KEY;
 
+  if (!activeKey || activeKey.trim() === "") {
+    throw new Error("No API key found! Please click the extension icon in your toolbar to open the Setup Dialog and enter your API key.");
+  }
+
+
   // Using gemini-3.1-flash-lite which has 500 RPD on your current free tier
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${activeKey}`;
   

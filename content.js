@@ -1,11 +1,16 @@
 let typingTimer;
 let activeElement = null;
-const DONE_TYPING_INTERVAL = 1000; // 1 second
+const DONE_TYPING_INTERVAL = 1000;
+
+// Selection Mode State
+let isSelectionMode = false;
+let selectedText = '';
+let currentRange = null;
 
 // Create UI Elements
 const iconContainer = document.createElement('div');
 iconContainer.id = 'ai-grammar-icon';
-iconContainer.innerHTML = `✨`; // Simple sparkle icon for now
+iconContainer.innerHTML = `✨`;
 document.body.appendChild(iconContainer);
 
 const popupDialog = document.createElement('div');
@@ -16,15 +21,15 @@ document.body.appendChild(popupDialog);
 iconContainer.style.display = 'none';
 popupDialog.style.display = 'none';
 
-// Event Listeners for input
+// Event Listeners for typing
 document.addEventListener('input', (e) => {
   const target = e.target;
-  // Check if it's a text input, textarea, or contenteditable
   if (target.tagName === 'TEXTAREA' || 
       (target.tagName === 'INPUT' && target.type === 'text') || 
       target.isContentEditable) {
       
       activeElement = target;
+      isSelectionMode = false;
       
       iconContainer.style.display = 'none';
       popupDialog.style.display = 'none';
@@ -35,18 +40,44 @@ document.addEventListener('input', (e) => {
 });
 
 function doneTyping() {
-  if (!activeElement) return;
+  if (!activeElement || isSelectionMode) return;
 
   const text = getElementText(activeElement);
   if (!text || text.trim().length === 0) return;
 
-  // Position the icon near the active element
   const rect = activeElement.getBoundingClientRect();
+  positionIcon(rect);
+}
+
+// Event Listener for text selection
+document.addEventListener('mouseup', (e) => {
+  // Ignore clicks on our UI
+  if (iconContainer.contains(e.target) || popupDialog.contains(e.target)) return;
+
+  const selection = window.getSelection();
+  const text = selection.toString().trim();
   
-  let iconTop = window.scrollY + rect.bottom - 30;
-  let iconLeft = window.scrollX + rect.right - 30;
+  if (text.length > 0) {
+    isSelectionMode = true;
+    selectedText = text;
+    currentRange = selection.getRangeAt(0).cloneRange();
+    
+    // Position near the selection
+    const rect = currentRange.getBoundingClientRect();
+    positionIcon(rect);
+  } else {
+    if (isSelectionMode) {
+      isSelectionMode = false;
+      currentRange = null;
+      selectedText = '';
+    }
+  }
+});
+
+function positionIcon(rect) {
+  let iconTop = window.scrollY + rect.bottom - 10;
+  let iconLeft = window.scrollX + rect.right - 10;
   
-  // Ensure icon stays within bounds
   if (rect.right > window.innerWidth) {
       iconLeft = window.scrollX + window.innerWidth - 40;
   }
@@ -86,29 +117,26 @@ function selectAllText(el) {
   }
 }
 
-function adjustPopupPosition(el, popup) {
-    const elRect = el.getBoundingClientRect();
+function adjustPopupPosition(rect, popup) {
+    if (rect instanceof Element) {
+        rect = rect.getBoundingClientRect();
+    }
     const popupRect = popup.getBoundingClientRect();
     
-    let topPos = window.scrollY + elRect.bottom + 5;
-    let leftPos = window.scrollX + elRect.left;
+    let topPos = window.scrollY + rect.bottom + 5;
+    let leftPos = window.scrollX + rect.left;
     
-    // Check bottom boundary
-    if (elRect.bottom + popupRect.height > window.innerHeight) {
-        // Place above the element
-        topPos = window.scrollY + elRect.top - popupRect.height - 5;
-        // If it goes above the screen, stick to the bottom of the screen
+    if (rect.bottom + popupRect.height > window.innerHeight) {
+        topPos = window.scrollY + rect.top - popupRect.height - 5;
         if (topPos < window.scrollY) {
             topPos = window.scrollY + window.innerHeight - popupRect.height - 10;
         }
     }
     
-    // Check right boundary
-    if (elRect.left + popupRect.width > window.innerWidth) {
+    if (rect.left + popupRect.width > window.innerWidth) {
         leftPos = window.scrollX + window.innerWidth - popupRect.width - 20;
     }
     
-    // Check left boundary
     if (leftPos < window.scrollX) {
         leftPos = window.scrollX + 10;
     }
@@ -117,29 +145,38 @@ function adjustPopupPosition(el, popup) {
     popup.style.left = `${leftPos}px`;
 }
 
-iconContainer.addEventListener('click', async () => {
-  if (!activeElement) return;
+iconContainer.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  e.preventDefault();
+
+  let textToFix = '';
+  let targetRect = null;
+
+  if (isSelectionMode && selectedText.length > 0 && currentRange) {
+    textToFix = selectedText;
+    targetRect = currentRange.getBoundingClientRect();
+  } else if (activeElement) {
+    selectAllText(activeElement);
+    textToFix = getElementText(activeElement);
+    targetRect = activeElement.getBoundingClientRect();
+  } else {
+    return;
+  }
   
-  // Select text
-  selectAllText(activeElement);
+  if (!textToFix) return;
+
+  const originalText = textToFix;
   
-  const originalText = getElementText(activeElement);
-  
-  // Show loading state in popup
-  const rect = activeElement.getBoundingClientRect();
-  popupDialog.style.top = `${window.scrollY + rect.bottom + 5}px`;
-  popupDialog.style.left = `${window.scrollX + rect.left}px`;
   popupDialog.innerHTML = `<div class="ai-loader">Fixing grammar...</div>`;
   popupDialog.style.display = 'block';
   iconContainer.style.display = 'none';
 
-  adjustPopupPosition(activeElement, popupDialog);
+  adjustPopupPosition(targetRect, popupDialog);
 
-  // Send to background to fix
   chrome.runtime.sendMessage({ action: "fixGrammar", text: originalText }, (response) => {
     if (chrome.runtime.lastError) {
        popupDialog.innerHTML = `<div class="ai-error">Error: ${chrome.runtime.lastError.message}</div>`;
-       adjustPopupPosition(activeElement, popupDialog);
+       adjustPopupPosition(targetRect, popupDialog);
        return;
     }
 
@@ -148,12 +185,11 @@ iconContainer.addEventListener('click', async () => {
       
       if (fixedText === originalText) {
         popupDialog.innerHTML = `<div class="ai-success">Looks good! No issues found.</div>`;
-        adjustPopupPosition(activeElement, popupDialog);
+        adjustPopupPosition(targetRect, popupDialog);
         setTimeout(() => popupDialog.style.display = 'none', 2000);
         return;
       }
 
-      // Show options
       popupDialog.innerHTML = `
         <div class="ai-popup-header">Grammar Suggestions</div>
         <div class="ai-diff">
@@ -166,11 +202,36 @@ iconContainer.addEventListener('click', async () => {
         </div>
       `;
 
-      adjustPopupPosition(activeElement, popupDialog);
+      adjustPopupPosition(targetRect, popupDialog);
 
       document.getElementById('ai-btn-apply').addEventListener('click', () => {
-        setElementText(activeElement, fixedText);
+        if (isSelectionMode && currentRange) {
+          const activeEl = document.activeElement;
+          if (activeEl && (activeEl.tagName === 'TEXTAREA' || (activeEl.tagName === 'INPUT' && activeEl.type === 'text'))) {
+            const start = activeEl.selectionStart;
+            const end = activeEl.selectionEnd;
+            if (start !== end) {
+              activeEl.value = activeEl.value.substring(0, start) + fixedText + activeEl.value.substring(end);
+              activeEl.selectionStart = activeEl.selectionEnd = start + fixedText.length;
+            }
+          } else {
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(currentRange);
+            if (!document.execCommand('insertText', false, fixedText)) {
+               currentRange.deleteContents();
+               currentRange.insertNode(document.createTextNode(fixedText));
+            }
+          }
+        } else if (activeElement) {
+          setElementText(activeElement, fixedText);
+        }
         popupDialog.style.display = 'none';
+        
+        isSelectionMode = false;
+        currentRange = null;
+        selectedText = '';
+        window.getSelection().removeAllRanges();
       });
 
       document.getElementById('ai-btn-dismiss').addEventListener('click', () => {
@@ -179,7 +240,7 @@ iconContainer.addEventListener('click', async () => {
 
     } else {
       popupDialog.innerHTML = `<div class="ai-error">Error: ${response.error}</div>`;
-      adjustPopupPosition(activeElement, popupDialog);
+      adjustPopupPosition(targetRect, popupDialog);
     }
   });
 });
@@ -187,10 +248,11 @@ iconContainer.addEventListener('click', async () => {
 // Hide UI when clicking outside
 document.addEventListener('click', (e) => {
   if (e.target !== iconContainer && !iconContainer.contains(e.target) &&
-      e.target !== popupDialog && !popupDialog.contains(e.target) &&
-      e.target !== activeElement) {
-    iconContainer.style.display = 'none';
-    popupDialog.style.display = 'none';
+      e.target !== popupDialog && !popupDialog.contains(e.target)) {
+    if (!window.getSelection().toString().trim()) {
+      iconContainer.style.display = 'none';
+      popupDialog.style.display = 'none';
+    }
   }
 });
 
